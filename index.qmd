@@ -1,5 +1,5 @@
 ---
-title: Is Political Distance Measured the Same Way for Women and Men?"
+title: "Is Political Distance Measured the Same Way for Women and Men?"
 subtitle: "Measurement invariance of the SECS-12 and dating-interest ratings in the Mating Across the Aisle study"
 author: "Amitha Vallapuram"
 date: today
@@ -1177,7 +1177,7 @@ print(plot(
 ))
 ```
 
-[TO DO: describe, for each DIF item, which gender gives the higher expected answer and across which range of conservatism, from the score plots above. The plots could not be read when this text was drafted.]
+The plot shows the expected total score of the `r length(candidate.items)` non-anchor items as a function of the two factors, separately for men and women. The two surfaces look very similar, which suggests that the item differences are small when added together; the DRF results below put a number on this. [TO DO: the direction of each DIF effect (which gender gives the higher expected answer) is not visible in this combined plot. Compare the item intercepts for men and women in the anchor model for the DIF items.]
 
 ```{r}
 #| label: secs-drf
