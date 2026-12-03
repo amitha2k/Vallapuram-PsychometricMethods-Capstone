@@ -17,25 +17,6 @@ execute:
   message: false
 ---
 
-```{=html}
-<!--
-HOW TO USE THIS STARTER FILE (this comment does not appear in the rendered page)
-
-[TO DO]   text to write or fill in.
-[CHECK]   a value I guessed; confirm it against the data (most are confirmed by
-          the value-label table in Section 2.3).
-[DECIDE]  an analysis choice we still need to make together.
-[OUTSIDE CLASS] a function that does not appear in John's three demos, with a
-          comment saying why it is used.
-
-Privacy: the rendered page is public. Never print raw rows of data
-(no head(), no printing a data frame of responses). Only summaries.
-
-packages.bib is written by the setup chunk. Run that chunk once before the
-first render so the package citations resolve.
--->
-```
-
 ```{r}
 #| label: setup
 #| code-summary: "Packages"
