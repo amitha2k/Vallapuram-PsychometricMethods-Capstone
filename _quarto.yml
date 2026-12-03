@@ -3,7 +3,7 @@ project:
   output-dir: docs
 
 website:
-  title: "PSYCH Graduate Statistics Assignment"
+  title: "Psychometric Capstone Assignment"
 
 format:
   html:

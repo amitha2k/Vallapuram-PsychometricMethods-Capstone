@@ -24,29 +24,17 @@ execute:
 library(tidyverse)
 library(psych)
 library(lavaan)
-library(mirt)
 library(dynamic)
 library(gt)
 
 # got this code from AI to be able to conveniently cite packages
 knitr::write_bib(
-  c("base", "tidyverse", "psych", "lavaan", "mirt", "dynamic", "gt"),
+  c("base", "tidyverse", "psych", "lavaan", "dynamic", "gt"),
   file = "packages.bib"
 )
 
 fmt_p <- function(p) {
   ifelse(p < .001, "< .001", paste0("= ", sprintf("%.3f", p)))
-}
-
-mirt_converged <- function(model) {
-  flag <- model@OptimInfo$converged
-  if (length(flag) == 0 || is.null(flag)) {
-    "did not return a convergence flag"
-  } else if (isTRUE(flag)) {
-    "converged"
-  } else {
-    "did not converge"
-  }
 }
 ```
 
@@ -138,8 +126,9 @@ fiscal.items <- secs.key$item[secs.key$subscale == "fiscal"]
 secs.items <- c(social.items, fiscal.items)
 
 # Profile rating blocks, in the order they appear in the survey
-# [CHECK] that Q144 is profile 1, Q115 is profile 2, and so on, and whether the
-# Profile1_Num to Profile8_Num fields mean the display order was randomized
+# Display order was randomised within each set of four, but each block's ratings
+# are stored under that block's Qualtrics ID, so this mapping holds whatever
+# order a participant saw (checked against the survey)
 profile.key <- tribble(
   ~qid,   ~profile, ~format, ~politics,
   "Q144", 1,        "Grid",  "Social liberal, fiscal liberal",
@@ -379,7 +368,10 @@ mata <- mata.analysis |>
       function(x) 8 - x
     )
   ) |>
-  select(response_id, gender, condition, po1, all_of(secs.items), all_of(rating.cols))
+  select(response_id, gender, condition, po1, all_of(secs.items), all_of(rating.cols)) |>
+  # lavaan numbers groups in the order they first appear in the data, so sorting
+  # by gender makes men group 1 (the reference group in the invariance models)
+  arrange(gender)
 
 # Every participant in the analyzed sample should have a gender and condition;
 # an NA here would mean a code in coding-decisions does not match the data
@@ -414,25 +406,23 @@ The analysis sample has `r n.total` participants: `r n.women` women and `r n.men
 
 This section describes the modelling decisions. Their results are reported in Section 3.
 
-**Software.** All analyses were run in R version `r paste(R.version$major, R.version$minor, sep = ".")` [@R-base] and reported with Quarto. Data were prepared with the tidyverse [@tidyverse2019; @R-tidyverse]. Confirmatory factor analyses and invariance tests used lavaan [@lavaan2012; @R-lavaan], with model-specific fit cutoffs from dynamic [@mcneish2023; @R-dynamic]. Descriptive statistics, normality tests, and reliability used psych [@R-psych]. Graded response models and differential item functioning tests used mirt [@chalmers2012; @R-mirt]. Tables were built with gt [@R-gt]. Package versions are listed in the Appendix.
+**Software.** All analyses were run in R version `r paste(R.version$major, R.version$minor, sep = ".")` [@R-base] and reported with Quarto. Data were prepared with the tidyverse [@tidyverse2019; @R-tidyverse]. Confirmatory factor analyses and invariance tests used lavaan [@lavaan2012; @R-lavaan], with model-specific fit cutoffs from dynamic [@mcneish2023; @R-dynamic]. Descriptive statistics, normality tests, and reliability used psych [@R-psych]. Tables were built with gt [@R-gt]. Package versions are listed in the Appendix.
 
 **Distributional checks.** Before choosing an estimator, univariate skewness and kurtosis were inspected for each item, and multivariate normality of the SECS items was tested with Mardia's coefficients [@mardia1970].
 
-**Estimator and missing data.** The confirmatory models were estimated by maximum likelihood (ML), which treats the 7-point responses as continuous. ML was kept for comparability with the dynamic fit cutoffs, which are simulated for ML-estimated models, and because the chi-square difference tests and equivalence tests are defined for the ML chi-square. The distributional checks in Section 3.1 showed only mild non-normality, so robust ML was not used. Because ML treats the items as continuous, the SECS items were also analysed as ordered categories in a graded response model (Section 3.4). Missing SECS responses were handled with full-information maximum likelihood [@enders2001], which uses all available responses and assumes the data are missing at random. In this sample, `r n.secs.incomplete` participants had missing SECS items, so FIML made no difference to the SECS models.
+**Estimator and missing data.** The confirmatory models were estimated by maximum likelihood (ML), which treats the 7-point responses as continuous. ML was kept for comparability with the dynamic fit cutoffs, which are simulated for ML-estimated models, and because the chi-square difference tests and equivalence tests are defined for the ML chi-square. The distributional checks in Section 3.1 showed only mild non-normality, so robust ML was not used. Treating 7-point items as continuous is a common simplification when non-normality is mild; it is noted as a limitation in Section 4. Missing SECS responses were handled with full-information maximum likelihood [@enders2001], which uses all available responses and assumes the data are missing at random. In this sample, `r n.secs.incomplete` participants had missing SECS items, so FIML made no difference to the SECS models.
 
 **Scale setting and identification.** In single-group models, each factor's variance was fixed to 1 (the fixed-factor method), so every loading is estimated. In the multiple-group models, men were the reference group. The configural model fixed each group's factor variances to 1. From the metric model onward, men's factor variances stayed fixed at 1 and women's were estimated, so that equal loadings are not confounded with equal factor variances. Factor means were fixed to 0 in both groups until intercepts were constrained, after which women's factor means were estimated.
 
 **Model evaluation.** Global fit was judged with the chi-square test, CFI, TLI, RMSEA with its 90% confidence interval, and SRMR. Rather than fixed rule-of-thumb cutoffs, fit was compared with dynamic fit index cutoffs simulated for the planned two-factor model and this sample size [@mcneish2023]. Three structures for the SECS-12 items were compared: a one-factor model, the published two-factor model (social and economic), and a three-factor model that adds a separate factor for military and national security and patriotism. The two-factor model was the planned model, because the study's hypothesis concerns social versus fiscal distance. Each simpler model is nested in the next (fixing a factor correlation to 1 turns the more complex model into the simpler one), so adjacent models were compared with likelihood-ratio tests. Because chi-square tests flag small differences in large samples, the Akaike and Bayesian information criteria (AIC and BIC; lower is better) were also used as model selection criteria.
 
-**Invariance testing.** Invariance was tested in the usual order: configural (same factor structure), metric (equal loadings), scalar (equal loadings and intercepts), and equal factor means [@meredith1993]. Each model was compared with the previous one using a chi-square difference test and the change in CFI, where a drop larger than .01 suggests non-invariance [@cheung2002; @chen2007]. Because the chi-square difference test rejects trivial differences in large samples, and a non-significant result is not evidence of invariance, each step was also tested with an equivalence test against an RMSEA of .08 [@counsell2020]. When a step was rejected, univariate score tests identified which equality constraints contributed most to the misfit. Invariance was tested on the planned two-factor model. [DECIDE: the three-factor model fit clearly better in Section 3.2 and the two-factor model fit poorly, so either repeat the invariance sequence with the three-factor model or report the two-factor results as planned and say why. Also decide a rule for a partial invariance model, e.g., free at most two intercepts.]
+**Invariance testing.** Invariance was tested in the usual order: configural (same factor structure), metric (equal loadings), scalar (equal loadings and intercepts), and equal factor means [@meredith1993]. Each model was compared with the previous one using a chi-square difference test and the change in CFI, where a drop larger than .01 suggests non-invariance [@cheung2002; @chen2007]. Because the chi-square difference test rejects trivial differences in large samples, and a non-significant result is not evidence of invariance, each step was also tested with an equivalence test against an RMSEA of .08 [@counsell2020]. When a step was rejected, univariate score tests identified which equality constraints contributed most to the misfit. Invariance was tested on the planned two-factor model, even though the three-factor model fit better (Section 3.2), because the study's hypothesis compares social with economic distance; the poor fit of this baseline model is treated as a limitation. When scalar invariance was rejected, a partial scalar model freed the intercepts with the largest score tests one at a time, at most two, stopping once the change in CFI from the metric model was no worse than −.01. Latent means were compared only in a model that met this rule.
 
-**Differential item functioning.** A two-dimensional graded response model [@samejima1969] was fitted to the SECS items as a multiple-group model. Two anchor items per factor, chosen as the items with the smallest CFA score-test statistics, were constrained equal across groups; the remaining items were tested by freeing their slope and category intercepts one at a time. *p*-values were adjusted with the Holm method [@holm1979] within each factor. Differential response functioning (DRF) summarised how much the item differences add up to at the level of expected scale scores. For these models, the two lowest response options of fiscal responsibility were merged because too few people chose them (Section 3.1).
+**Reliability of the dating-interest items.** Each participant rated eight profiles, so the ratings are nested within people. Alpha and omega were computed for each profile separately (one rating per person). Alpha was also computed for all ratings pooled, as in the main analyses, and separately for between-person differences (each person's mean across profiles) and within-person differences (each rating minus the person's own mean).
 
-**Reliability of the dating-interest items.** Each participant rated eight profiles, so the ratings are nested within people. Alpha and omega were computed for each profile separately (one rating per person). Alpha was also computed for all ratings pooled, as in the main analyses, and separately for between-person differences (each person's mean across profiles) and within-person differences (each rating minus the person's own mean). [TO DO: cite the course reading on intensive longitudinal psychometrics.]
+**Invariance of the dating-interest items.** The configural, metric, and scalar models were fitted separately for each of the eight profiles, with one factor and five items. Score tests on the scalar model were Holm-adjusted within each profile [@holm1979], and the number of profiles in which each constraint was flagged was tallied by format.
 
-**Invariance of the dating-interest items.** The configural, metric, and scalar models were fitted separately for each of the eight profiles, with one factor and five items. Score tests on the scalar model were Holm-adjusted within each profile, and the number of profiles in which each constraint was flagged was tallied by format.
-
-**Custom functions.** `fmt_p()`, `mirt_converged()`, `classify_lower_better()` and `classify_higher_better()` come from the course demonstrations. The remaining functions were written or adapted for this report: `read_qualtrics()` reads a Qualtrics export without its repeated headers; `name_and_filter()` and `long_check()` apply the cleaned variable names and reshape the data for the value-label check; `model_row()` and `fit_row()` collect fit indices into tables; `equiv_chi()` computes the equivalence test, following @counsell2020; `cutoff_for()` looks up a dynamic fit cutoff; `item_total()` computes corrected item-total correlations; `anchor_items()` chooses the anchor items; `dif_one_factor()` and `dif_table()` run and tabulate the DIF tests; `profile_reliability()` and `profile_invariance()` run the reliability and invariance analyses for one profile; and `tally_n()` looks up a count in the flag tally.
+**Custom functions.** `fmt_p()`, `classify_lower_better()` and `classify_higher_better()` come from the course demonstrations. The remaining functions were written or adapted for this report: `read_qualtrics()` reads a Qualtrics export without its repeated headers; `name_and_filter()` and `long_check()` apply the cleaned variable names and reshape the data for the value-label check; `model_row()` and `fit_row()` collect fit indices into tables; `equiv_chi()` computes the equivalence test, following @counsell2020; `cutoff_for()` looks up a dynamic fit cutoff; `item_total()` computes corrected item-total correlations; `fit_partial()` fits a partial scalar model with chosen intercepts freed; `profile_reliability()` and `profile_invariance()` run the reliability and invariance analyses for one profile; and `tally_n()` looks up a count in the flag tally.
 
 # 3. Results
 
@@ -523,25 +513,9 @@ secs.categories |>
   cols_label(item = "Item") |>
   tab_header(title = "SECS-12 response frequencies")
 
-# The graded response model is fitted across gender groups, so check sparse
-# categories within each group
-secs.categories.gender <- mata |>
-  select(gender, all_of(secs.items)) |>
-  pivot_longer(-gender, names_to = "item", values_to = "response") |>
-  filter(!is.na(response)) |>
-  count(gender, item, response) |>
-  complete(gender, item, response = 1:7, fill = list(n = 0))
-
-sparse.cells <- secs.categories.gender |>
-  filter(n < 10) |>
-  arrange(n)
-
-sparse.cells
 ```
 
-The smallest item-category count is `r min(secs.categories$n)`. The graded response model estimates a threshold for every category boundary, so very sparse categories can make those thresholds unstable.
-
-Within the gender groups, the only categories well below 10 responses were options 1 and 2 of fiscal responsibility (men: 5 and 6; women: 1 and 9). For the graded response model only, these two options were merged into one bottom category (men: 11; women: 10) and the remaining options renumbered 1 to 6; the confirmatory factor analyses used the original seven-point responses. A few other cells had 9 responses (family option 1 for men, fiscal responsibility option 3 and welfare option 7 for women) and were left unchanged.
+The smallest count for any item and response option was `r min(secs.categories$n)`. The confirmatory models treat the responses as continuous, so a few sparse options do not need to be collapsed.
 
 ## 3.2 SECS-12 factor structure
 
@@ -632,8 +606,9 @@ secs.model.table <- bind_rows(
   model_row(secs.three.fit, "Three factors (+ military and patriotism)")
 )
 
-best.aic <- secs.model.table$model[which.min(secs.model.table$aic)]
-best.bic <- secs.model.table$model[which.min(secs.model.table$bic)]
+model.short <- c("one-factor", "two-factor", "three-factor")
+best.aic <- model.short[which.min(secs.model.table$aic)]
+best.bic <- model.short[which.min(secs.model.table$bic)]
 
 secs.model.table |>
   gt() |>
@@ -651,9 +626,9 @@ secs.model.table |>
 
 ```
 
-AIC was lowest for the `r paste0(tolower(substr(best.aic, 1, 1)), substr(best.aic, 2, nchar(best.aic)))` model and BIC was lowest for the `r paste0(tolower(substr(best.bic, 1, 1)), substr(best.bic, 2, nchar(best.bic)))` model. In the three-factor model, the military and patriotism factor correlated `r sprintf("%.2f", secs.three.cor["national", "social"])` with the social factor and `r sprintf("%.2f", secs.three.cor["national", "fiscal"])` with the economic factor.
+AIC was lowest for the `r best.aic` model and BIC was lowest for the `r best.bic` model. In the three-factor model, the military and patriotism factor correlated `r sprintf("%.2f", secs.three.cor["national", "social"])` with the social factor and `r sprintf("%.2f", secs.three.cor["national", "fiscal"])` with the economic factor.
 
-Fit improved at each step, but not equally. The two-factor model fit better than the one-factor model (ΔAIC = `r sprintf("%.1f", secs.model.table$aic[1] - secs.model.table$aic[2])`, ΔBIC = `r sprintf("%.1f", secs.model.table$bic[1] - secs.model.table$bic[2])`), yet its absolute fit was poor (CFI = `r sprintf("%.3f", secs.model.table$cfi[2])`, RMSEA = `r sprintf("%.3f", secs.model.table$rmsea[2])`), so the planned social–fiscal split alone did not describe these data well. The three-factor model was clearly better than the two-factor model on every criterion (ΔAIC = `r sprintf("%.1f", secs.model.table$aic[2] - secs.model.table$aic[3])`, ΔBIC = `r sprintf("%.1f", secs.model.table$bic[2] - secs.model.table$bic[3])`; CFI = `r sprintf("%.3f", secs.model.table$cfi[3])`, RMSEA = `r sprintf("%.3f", secs.model.table$rmsea[3])`, SRMR = `r sprintf("%.3f", secs.model.table$srmr[3])`). This suggests that military and patriotism measure something other than the social conservatism captured by the other five items, as the scale's author reported. The two factors correlated `r sprintf("%.2f", secs.factor.cor)` in the two-factor model. That is high, but below the roughly .85 level at which subscales become hard to tell apart, so social and fiscal conservatism look related but separable, which supports separate social and fiscal distance scores. The military and patriotism factor correlated `r sprintf("%.2f", secs.three.cor["national", "social"])` with the social factor and `r sprintf("%.2f", secs.three.cor["national", "fiscal"])` with the economic factor, so it was `r if (secs.three.cor["national", "fiscal"] > secs.three.cor["national", "social"]) "closer to economic than to social conservatism" else "closer to social than to economic conservatism"`. Military and patriotism therefore should not simply be counted as social items when building the social distance score. [DECIDE: how to build the social distance score, for example from the five social items without military and patriotism, with those two items as a separate national distance score, or as published.]
+Fit improved at each step, but not equally. The two-factor model fit better than the one-factor model (ΔAIC = `r sprintf("%.1f", secs.model.table$aic[1] - secs.model.table$aic[2])`, ΔBIC = `r sprintf("%.1f", secs.model.table$bic[1] - secs.model.table$bic[2])`), yet its absolute fit was poor (CFI = `r sprintf("%.3f", secs.model.table$cfi[2])`, RMSEA = `r sprintf("%.3f", secs.model.table$rmsea[2])`), so the planned social–fiscal split alone did not describe these data well. The three-factor model was clearly better than the two-factor model on every criterion (ΔAIC = `r sprintf("%.1f", secs.model.table$aic[2] - secs.model.table$aic[3])`, ΔBIC = `r sprintf("%.1f", secs.model.table$bic[2] - secs.model.table$bic[3])`; CFI = `r sprintf("%.3f", secs.model.table$cfi[3])`, RMSEA = `r sprintf("%.3f", secs.model.table$rmsea[3])`, SRMR = `r sprintf("%.3f", secs.model.table$srmr[3])`). This suggests that military and patriotism measure something other than the social conservatism captured by the other five items, as the scale's author reported. The two factors correlated `r sprintf("%.2f", secs.factor.cor)` in the two-factor model. That is high, but below the roughly .85 level at which subscales become hard to tell apart, so social and fiscal conservatism look related but separable, which supports separate social and fiscal distance scores. The military and patriotism factor correlated `r sprintf("%.2f", secs.three.cor["national", "social"])` with the social factor and `r sprintf("%.2f", secs.three.cor["national", "fiscal"])` with the economic factor, so it was `r if (secs.three.cor["national", "fiscal"] > secs.three.cor["national", "social"]) "closer to economic than to social conservatism" else "closer to social than to economic conservatism"`. Military and patriotism therefore should not simply be counted as social items when building the social distance score. Section 4 returns to what this means for the social distance score.
 
 ```{r}
 #| label: secs-dddfi
@@ -739,7 +714,7 @@ dddfi.cutoffs |>
 
 Against these model-specific benchmarks, the observed CFI of `r sprintf("%.3f", dddfi.fit$cfi)` corresponds to **`r cfi.class`** fit, and the observed RMSEA of `r sprintf("%.3f", dddfi.fit$rmsea)` corresponds to **`r rmsea.class`** fit.
 
-The two-factor model therefore fit poorly by both criteria: the observed CFI (`r sprintf("%.3f", dddfi.fit$cfi)`) was below even the Mediocre cutoff (`r sprintf("%.3f", cutoff_for("cfi", "Mediocre"))`), and the observed RMSEA (`r sprintf("%.3f", dddfi.fit$rmsea)`) was above it (`r sprintf("%.3f", cutoff_for("rmsea", "Mediocre"))`). This matters for what follows, because configural invariance assumes that the model fits adequately in each group, and a model that fits poorly in the full sample is unlikely to fit well in either group. The invariance results in Section 3.3 should be read as tests of the planned two-factor structure, not as tests of a well-fitting model. [DECIDE: whether to compute dynamic cutoffs for the three-factor model as well.]
+The two-factor model therefore fit poorly by both criteria: the observed CFI (`r sprintf("%.3f", dddfi.fit$cfi)`) was below even the Mediocre cutoff (`r sprintf("%.3f", cutoff_for("cfi", "Mediocre"))`), and the observed RMSEA (`r sprintf("%.3f", dddfi.fit$rmsea)`) was above it (`r sprintf("%.3f", cutoff_for("rmsea", "Mediocre"))`). This matters for what follows, because configural invariance assumes that the model fits adequately in each group, and a model that fits poorly in the full sample is unlikely to fit well in either group. The invariance results in Section 3.3 should be read as tests of the planned two-factor structure, not as tests of a well-fitting model.
 
 ```{r}
 #| label: secs-item-parameters
@@ -780,8 +755,6 @@ secs.loadings |>
 ```
 
 Standardized loadings ranged from `r sprintf("%.2f", min(secs.loadings$std_loading))` to `r sprintf("%.2f", max(secs.loadings$std_loading))`. The weakest were welfare benefits (`r sprintf("%.2f", secs.loadings$std_loading[secs.loadings$item == "welfare"])`) and fiscal responsibility (`r sprintf("%.2f", secs.loadings$std_loading[secs.loadings$item == "fiscalresp"])`), the only items below .50, and both are economic items. Economic loadings were generally lower (`r sprintf("%.2f", min(secs.loadings$std_loading[secs.loadings$factor == "fiscal"]))` to `r sprintf("%.2f", max(secs.loadings$std_loading[secs.loadings$factor == "fiscal"]))`) than social loadings (`r sprintf("%.2f", min(secs.loadings$std_loading[secs.loadings$factor == "social"]))` to `r sprintf("%.2f", max(secs.loadings$std_loading[secs.loadings$factor == "social"]))`), so the economic factor is measured less precisely. Military (`r sprintf("%.2f", secs.loadings$std_loading[secs.loadings$item == "military"])`) and patriotism (`r sprintf("%.2f", secs.loadings$std_loading[secs.loadings$item == "patriotism"])`) loaded about as strongly as the other social items, so their poor fit in the two-factor model is not a matter of weak loadings. It is consistent with an association between them that the social factor does not explain, which is what the three-factor comparison suggests.
-
-[DECIDE, optional: a path diagram of the two-factor model. This needs a package outside the class demos (e.g., semPlot).]
 
 ## 3.3 SECS-12 measurement invariance across gender
 
@@ -863,7 +836,7 @@ secs.invariance <- bind_rows(
   fit_row(secs.mean.fit, "Equal means")
 ) |>
   mutate(
-    delta_cfi = cfi - lag(cfi),
+    delta_cfi = round(cfi - lag(cfi), 3) + 0,   # + 0 avoids printing -0.000
     delta_chisq = secs.lrt[["Chisq diff"]],
     delta_df = secs.lrt[["Df diff"]],
     delta_p = secs.lrt[["Pr(>Chisq)"]]
@@ -994,192 +967,69 @@ secs.score |>
 
 `r length(flagged.loadings)` loading constraints and `r length(flagged.intercepts)` intercept constraints had score tests with *p* < .05.
 
-The largest constraint was the `r secs.score$item[1]` `r tolower(secs.score$type[1])` (score chi-square = `r sprintf("%.2f", secs.score$chi2[1])`). The flagged intercepts were `r paste(flagged.intercepts, collapse = ", ")`, two social items and two economic items, and the flagged loading was `r paste(flagged.loadings, collapse = ", ")`. These are 24 separate tests without a multiplicity adjustment; after a Holm adjustment, `r sum(p.adjust(secs.score$p, method = "holm") < .05)` of `r nrow(secs.score)` remained flagged. Because one non-invariant item can make others look non-invariant (the model shifts the latent mean to compensate), the largest one should be freed first and the others rechecked. The `secs-partial` chunk below does this.
+The largest constraint was the `r secs.score$item[1]` `r tolower(secs.score$type[1])` (score chi-square = `r sprintf("%.2f", secs.score$chi2[1])`). Intercepts were flagged for `r paste(flagged.intercepts, collapse = ", ")` (`r sum(flagged.intercepts %in% social.items)` social and `r sum(flagged.intercepts %in% fiscal.items)` economic items), and a loading for `r paste(flagged.loadings, collapse = ", ")`. These are 24 separate tests without a multiplicity adjustment; after a Holm adjustment, `r sum(p.adjust(secs.score$p, method = "holm") < .05)` of `r nrow(secs.score)` remained flagged. Because one non-invariant item can make others look non-invariant (the model shifts the latent mean to compensate), the largest one is freed first in the partial model below.
 
 ```{r}
 #| label: secs-partial
-#| eval: false
 
-# [DECIDE] set eval: true once the items to free are chosen
-freed.intercepts <- paste(flagged.intercepts[1], "~ 1")
+# Rule (Section 2.4): free the intercepts with the largest score tests one at a
+# time, at most two, stopping once the change in CFI from the metric model is
+# no worse than -.01
+fit_partial <- function(freed) {
+  cfa(
+    secs.identified,
+    data = mata,
+    group = "gender",
+    estimator = "ml",
+    missing = "ml",
+    meanstructure = TRUE,
+    auto.fix.first = FALSE,
+    group.equal = c("loadings", "intercepts"),
+    group.partial = paste(freed, "~ 1")
+  )
+}
 
-secs.partial.fit <- cfa(
-  secs.identified,
-  data = mata,
-  group = "gender",
-  estimator = "ml",
-  missing = "ml",
-  meanstructure = TRUE,
-  auto.fix.first = FALSE,
-  group.equal = c("loadings", "intercepts"),
-  group.partial = freed.intercepts
-)
+metric.cfi <- fitMeasures(secs.load.fit, "cfi")
+intercept.order <- secs.score$item[secs.score$type == "Intercept"]  # largest first
 
-lavTestLRT(secs.load.fit, secs.partial.fit)
+freed.intercepts <- character(0)
+for (item in intercept.order[1:2]) {
+  freed.intercepts <- c(freed.intercepts, item)
+  secs.partial.fit <- fit_partial(freed.intercepts)
+  partial.dcfi <- round(unname(fitMeasures(secs.partial.fit, "cfi") - metric.cfi), 3) + 0
+  if (partial.dcfi >= -.01) break
+}
+
+partial.ok <- partial.dcfi >= -.01
+partial.lrt <- lavTestLRT(secs.load.fit, secs.partial.fit)
+partial.p <- partial.lrt[["Pr(>Chisq)"]][2]
+
+# Women's latent means; men's are fixed at 0 and their variances at 1, so these
+# are in men's standard-deviation units
+women.group <- which(lavInspect(secs.partial.fit, "group.label") == "women")
+partial.means <- parameterEstimates(secs.partial.fit) |>
+  filter(op == "~1", lhs %in% c("social", "fiscal"), group == women.group) |>
+  select(factor = lhs, est, se, pvalue)
+
+partial.means |>
+  mutate(factor = recode(factor, social = "Social", fiscal = "Economic")) |>
+  gt() |>
+  fmt_number(columns = c(est, se), decimals = 2) |>
+  fmt(columns = pvalue, fns = function(x) ifelse(x < .001, "< .001", sprintf("%.3f", x))) |>
+  cols_label(factor = "Factor", est = "Women's mean", se = "SE", pvalue = "p") |>
+  tab_header(
+    title = "Latent means in the partial scalar model",
+    subtitle = "Men's means fixed at 0; units are men's standard deviations"
+  )
 ```
+
+Freeing `r paste(freed.intercepts, collapse = " and ")` across groups gave a partial scalar model with ΔCFI = `r sprintf("%.3f", partial.dcfi)` relative to the metric model (likelihood-ratio *p* `r fmt_p(partial.p)`), which `r if (partial.ok) "meets" else "does not meet"` the −.01 rule. `r if (partial.ok) "With these intercepts free, the remaining items can be treated as having equal intercepts for women and men." else "Even with two intercepts free, scalar invariance did not hold, so latent means are not compared."`
 
 ### Latent means
 
-Equality of latent means was `r if (means.p < .05) "rejected" else "retained"`, $\Delta\chi^2(`r sprintf("%.0f", secs.invariance$delta_df[4])`) =`r sprintf("%.2f", secs.invariance$delta_chisq[4])`$, *p* `r fmt_p(means.p)`. `r if (scalar.p < .05) "Scalar invariance was rejected, so this test is not interpreted as a gender difference in conservatism." else "Scalar invariance was retained, so this is a comparison of latent conservatism between women and men."`
+Equality of latent means was `r if (means.p < .05) "rejected" else "retained"`, $\Delta\chi^2(`r sprintf("%.0f", secs.invariance$delta_df[4])`) =`r sprintf("%.2f", secs.invariance$delta_chisq[4])`$, *p* `r fmt_p(means.p)`. `r if (scalar.p < .05) "Full scalar invariance was rejected, so this test is not interpreted as a gender difference in conservatism." else "Scalar invariance was retained, so this is a comparison of latent conservatism between women and men."` `r if (partial.ok) paste0("In the partial scalar model, women's latent mean was ", sprintf("%.2f", partial.means$est[partial.means$factor == "social"]), " (*p* ", fmt_p(partial.means$pvalue[partial.means$factor == "social"]), ") on social conservatism and ", sprintf("%.2f", partial.means$est[partial.means$factor == "fiscal"]), " (*p* ", fmt_p(partial.means$pvalue[partial.means$factor == "fiscal"]), ") on economic conservatism, in men's standard-deviation units; negative values mean women were less conservative than men.") else ""`
 
-## 3.4 SECS-12 differential item functioning
-
-```{r}
-#| label: secs-anchors
-
-anchor_items <- function(items) {
-  secs.score |>
-    filter(item %in% items) |>
-    group_by(item) |>
-    summarise(max_chi2 = max(chi2), .groups = "drop") |>
-    slice_min(max_chi2, n = 2) |>
-    pull(item)
-}
-
-anchor.items <- c(anchor_items(social.items), anchor_items(fiscal.items))
-candidate.items <- setdiff(secs.items, anchor.items)
-```
-
-The anchors were `r paste(anchor.items, collapse = ", ")`.
-
-```{r}
-#| label: secs-grm-anchor
-#| cache: true
-#| cache.lazy: false
-
-secs.irt.dat <- mata |>
-  select(gender, all_of(secs.items)) |>
-  drop_na() |>
-  # Fiscal responsibility options 1 and 2 were chosen by too few people in each
-  # gender group, so they are merged and the options renumbered 1-6. This is for
-  # the graded response model only; the CFAs use the original 7 points.
-  mutate(fiscalresp = pmax(fiscalresp - 1, 1))
-
-# Items 1-7 are social and items 8-12 are fiscal, in the order of secs.items
-secs.mirt.model <- mirt.model("
-  social = 1-7
-  fiscal = 8-12
-  COV = social*fiscal
-")
-
-set.seed(12345)
-secs.irt.anchor <- multipleGroup(
-  data = as.data.frame(secs.irt.dat[, secs.items]),
-  model = secs.mirt.model,
-  group = as.character(secs.irt.dat$gender),
-  itemtype = "graded",
-  invariance = c("free_means", "free_var", anchor.items),
-  SE = TRUE
-)
-```
-
-The anchor model used `r nrow(secs.irt.dat)` complete cases and `r mirt_converged(secs.irt.anchor)`.
-
-```{r}
-#| label: secs-dif
-#| cache: true
-#| cache.lazy: false
-
-# Each item has a slope on its own factor only (a1 for social, a2 for fiscal)
-# and category intercepts: six for most items, five for fiscalresp (its bottom
-# two options were merged), so the intercept count is an argument
-dif_one_factor <- function(items, slope, n.intercepts) {
-  if (length(items) == 0) return(NULL)
-  set.seed(12345)
-  DIF(
-    secs.irt.anchor,
-    which.par = c(slope, paste0("d", seq_len(n.intercepts))),
-    items2test = items,
-    scheme = "add"
-  )
-}
-
-social.test <- intersect(candidate.items, social.items)
-fiscal.test <- intersect(candidate.items, fiscal.items)
-
-secs.dif.social <- dif_one_factor(social.test, "a1", 6)
-secs.dif.fiscal <- dif_one_factor(setdiff(fiscal.test, "fiscalresp"), "a2", 6)
-secs.dif.fiscalresp <- dif_one_factor(intersect(fiscal.test, "fiscalresp"), "a2", 5)
-```
-
-```{r}
-#| label: secs-dif-table
-
-dif_table <- function(x, factor.name) {
-  if (is.null(x)) return(NULL)
-  tibble(
-    factor = factor.name,
-    item = if ("item" %in% names(x)) x$item else rownames(x),
-    chi2 = x$X2,
-    df = x$df,
-    p = x$p
-  )
-}
-
-secs.dif <- bind_rows(
-  dif_table(secs.dif.social, "social"),
-  dif_table(secs.dif.fiscal, "fiscal"),
-  dif_table(secs.dif.fiscalresp, "fiscal")
-) |>
-  # Holm adjustment within each factor, across all of its tested items
-  group_by(factor) |>
-  mutate(p_holm = p.adjust(p, method = "holm")) |>
-  ungroup()
-
-n.dif <- sum(secs.dif$p_holm < .05, na.rm = TRUE)
-dif.items <- secs.dif$item[secs.dif$p_holm < .05]
-
-secs.dif |>
-  gt(groupname_col = "factor") |>
-  fmt_number(columns = chi2, decimals = 2) |>
-  fmt_number(columns = df, decimals = 0) |>
-  fmt(
-    columns = c(p, p_holm),
-    fns = function(x) ifelse(is.na(x), "", ifelse(x < .001, "< .001", sprintf("%.3f", x)))
-  ) |>
-  cols_label(item = "Item", chi2 = "Chi-square", df = "df", p = "p", p_holm = "Holm p") |>
-  tab_header(
-    title = "DIF in the SECS-12 graded response model",
-    subtitle = "Slope and category intercepts tested together for each non-anchor item"
-  )
-```
-
-`r n.dif` of `r nrow(secs.dif)` candidate items showed DIF at a Holm-adjusted .05 level: `r paste(dif.items, collapse = ", ")`. `r length(intersect(dif.items, flagged.intercepts))` of these `r length(dif.items)` were also among the intercepts flagged by the CFA score tests in Section 3.3 (`r paste(flagged.intercepts, collapse = ", ")`), so the two approaches largely agree.
-
-```{r}
-#| label: secs-dif-plots
-#| fig-width: 9
-#| fig-height: 8
-
-print(plot(
-  secs.irt.anchor,
-  type = "score",
-  which.items = match(candidate.items, secs.items)
-))
-```
-
-The plot shows the expected total score of the `r length(candidate.items)` non-anchor items as a function of the two factors, separately for men and women. The two surfaces look very similar, which suggests that the item differences are small when added together; the DRF results below put a number on this. [TO DO: the direction of each DIF effect (which gender gives the higher expected answer) is not visible in this combined plot. Compare the item intercepts for men and women in the anchor model for the DIF items.]
-
-```{r}
-#| label: secs-drf
-#| cache: true
-#| cache.lazy: false
-
-set.seed(12345)
-secs.drf <- DRF(secs.irt.anchor)
-```
-
-```{r}
-#| label: secs-drf-print
-
-secs.drf
-```
-
-[TO DO: Report the signed and unsigned test-level differences printed above and interpret their size on the 1–7 scale. This is the most direct answer to whether item differences could distort the distance scores.]
-
-[DECIDE, optional: SECS was completed after the dating-duration manipulation, so the invariance sequence in Section 3.3 could be repeated with `group = "condition"`.]
-
-## 3.5 Dating-interest items: reliability
+## 3.4 Dating-interest items: reliability
 
 ```{r}
 #| label: ratings-reliability
@@ -1237,7 +1087,7 @@ Treating all ratings as independent gives alpha = `r sprintf("%.2f", stacked.alp
 
 All five items were highly reliable in every profile. Alpha and omega differed by at most `r sprintf("%.2f", max(abs(profile.reliability$alpha - profile.reliability$omega)))` within a profile, which suggests that the items load about equally on the single factor. The within-person alpha (`r sprintf("%.2f", within.alpha)`) was higher than the between-person alpha (`r sprintf("%.2f", between.alpha)`), so the items move together strongly when the same person rates different profiles. That is the value that matters for the distance penalty, because the penalty compares ratings of different profiles within the same person. Reliability this high also means the five items are close to interchangeable.
 
-## 3.6 Dating-interest items: gender invariance by profile
+## 3.5 Dating-interest items: gender invariance by profile
 
 ```{r}
 #| label: profile-invariance
@@ -1355,23 +1205,23 @@ flag.tally |>
 
 The one-factor model for the five items did not fit well in any profile. Configural RMSEA ranged from `r sprintf("%.3f", min(profile.summary$rmsea_config))` to `r sprintf("%.3f", max(profile.summary$rmsea_config))`, and was higher in the Bio profiles (`r sprintf("%.3f", min(profile.summary$rmsea_config[profile.summary$format == "Bio"]))` to `r sprintf("%.3f", max(profile.summary$rmsea_config[profile.summary$format == "Bio"]))`) than in the Grid profiles (`r sprintf("%.3f", min(profile.summary$rmsea_config[profile.summary$format == "Grid"]))` to `r sprintf("%.3f", max(profile.summary$rmsea_config[profile.summary$format == "Grid"]))`). The invariance tests are therefore tests of a misspecified model and should be read as provisional.
 
-Within that limit, equal loadings were rejected by the likelihood-ratio test in `r sum(profile.summary$metric_p < .05)` of 8 profiles (profiles `r paste(profile.summary$profile[profile.summary$metric_p < .05], collapse = ", ")`), but the change in CFI passed .01 in only `r sum(profile.summary$metric_dcfi < -.01)`. Equal intercepts were rejected by the likelihood-ratio test in `r sum(profile.summary$scalar_p < .05)` of 8 profiles, with a change in CFI beyond .01 in `r sum(profile.summary$scalar_dcfi < -.01)`. [CHECK: profiles 2, 4, 6 and 8 are the social-conservative profiles in `profile.key`, but profile order was randomised within each set, so confirm the profile-to-politics mapping before saying anything about profile politics.]
+Within that limit, equal loadings were rejected by the likelihood-ratio test in `r sum(profile.summary$metric_p < .05)` of 8 profiles (profiles `r paste(profile.summary$profile[profile.summary$metric_p < .05], collapse = ", ")`), but the change in CFI passed .01 in only `r sum(profile.summary$metric_dcfi < -.01)`. Equal intercepts were rejected by the likelihood-ratio test in `r sum(profile.summary$scalar_p < .05)` of 8 profiles, with a change in CFI beyond .01 in `r sum(profile.summary$scalar_dcfi < -.01)`. `r if (all(grepl("^Social conservative", profile.summary$politics[profile.summary$metric_p < .05]))) "All of the profiles where equal loadings were rejected were socially conservative, so the loadings differed between women and men mainly when rating a socially conservative profile, although the small changes in CFI suggest these differences were modest." else ""`
 
-The score tests show one consistent pattern. The intercept of *spend* was flagged in `r tally_n("Intercept", "spend", "Total")` of the 8 profiles (`r tally_n("Intercept", "spend", "Grid")` of 4 Grid and `r tally_n("Intercept", "spend", "Bio")` of 4 Bio), so at the same level of dating interest, women and men answered the question about spending money on the evening differently. That is consistent with the example in the Introduction, that willingness to spend may reflect norms about who pays. The pattern of the other items differed by format: the *effort* intercept was flagged in `r tally_n("Intercept", "effort", "Grid")` of 4 Grid profiles and `r tally_n("Intercept", "effort", "Bio")` of 4 Bio profiles, the *interest* intercept in `r tally_n("Intercept", "interest", "Bio")` of 4 Bio profiles and `r tally_n("Intercept", "interest", "Grid")` of 4 Grid profiles, and the *photo* intercept only in Grid profiles (`r tally_n("Intercept", "photo", "Grid")` of 4). The *travel* intercept was never flagged. Loadings were flagged less often (at most `r max(flag.tally$Total[flag.tally$type == "Loading"])` of 8 profiles for any item). As in Section 3.3, one non-invariant item can make others look flagged, so the effort and interest flags in particular should be rechecked after freeing the *spend* intercept.
+The score tests show one consistent pattern. The intercept of *spend* was flagged in `r tally_n("Intercept", "spend", "Total")` of the 8 profiles (`r tally_n("Intercept", "spend", "Grid")` of 4 Grid and `r tally_n("Intercept", "spend", "Bio")` of 4 Bio), so at the same level of dating interest, women and men answered the question about spending money on the evening differently. That is consistent with the example in the Introduction, that willingness to spend may reflect norms about who pays. The pattern of the other items differed by format: the *effort* intercept was flagged in `r tally_n("Intercept", "effort", "Grid")` of 4 Grid profiles and `r tally_n("Intercept", "effort", "Bio")` of 4 Bio profiles, the *interest* intercept in `r tally_n("Intercept", "interest", "Bio")` of 4 Bio profiles and `r tally_n("Intercept", "interest", "Grid")` of 4 Grid profiles, and the *photo* intercept only in Grid profiles (`r tally_n("Intercept", "photo", "Grid")` of 4). The *travel* intercept was never flagged. Loadings were flagged less often (at most `r max(flag.tally$Total[flag.tally$type == "Loading"])` of 8 profiles for any item). As in Section 3.3, one non-invariant item can make others look flagged, so some of the *effort* and *interest* flags may be a side effect of the *spend* intercept.
 
-[DECIDE: configural RMSEA is high in every profile, so check the modification indices; interest and photo may need a residual covariance. Record any change under model revisions in Section 2.4.]
+The poor configural fit probably reflects pairs of items that share more than the single factor explains (for example, *interest* and *photo*). Residual covariances were not added from modification indices, so that the same model is used in all eight profiles; this is noted as a limitation.
 
-[DECIDE: The main rating models are mixed models, which are outside this course. Either refit the Gender × Distance model without the flagged items (noting the package as outside class), or report the item-level findings only and leave the refit for the substantive paper.]
+This report examines the items only. Whether removing or adjusting the flagged items changes the gender-by-distance effect would require refitting the study's main mixed models, which are outside this course, so that is left for the substantive paper.
 
 # 4. Discussion
 
-**RQ1.** The planned two-factor structure of the SECS-12 fit poorly in this sample (CFI = `r sprintf("%.3f", two.fit["cfi"])`, RMSEA = `r sprintf("%.3f", two.fit["rmsea"])`, `r tolower(rmsea.class)` fit against the dynamic cutoffs), and a three-factor structure that separates military and patriotism fit much better (CFI = `r sprintf("%.3f", secs.model.table$cfi[3])`, RMSEA = `r sprintf("%.3f", secs.model.table$rmsea[3])`). The social and economic factors correlated `r sprintf("%.2f", secs.factor.cor)`, which is high but leaves room for separate social and fiscal distance scores. Military and patriotism were at least as closely related to the economic factor (*r* = `r sprintf("%.2f", secs.three.cor["national", "fiscal"])`) as to the social factor (*r* = `r sprintf("%.2f", secs.three.cor["national", "social"])`), so they should probably not be counted as social items. Across women and men, the loadings could be constrained equal without a loss of fit, and the equivalence test supported this, so the items relate to the factors in the same way in both groups. The intercepts could not be constrained equal (ΔCFI = `r sprintf("%.3f", secs.invariance$delta_cfi[3])`). The score tests flagged the `r paste(flagged.intercepts, collapse = ", ")` intercepts, and the graded response analysis independently flagged `r paste(dif.items, collapse = ", ")`. For the distance scores, this means that women and men at the same level of conservatism give systematically different answers to those items, so a distance computed from them is partly a function of gender and not only of conservatism. Comparing the distance penalty between women and men should therefore be done with care, ideally after freeing the non-invariant intercepts. All of this rests on baseline models that fit poorly. [TO DO: after the partial-invariance model, say whether the latent mean comparison can be interpreted.]
+**RQ1.** The planned two-factor structure of the SECS-12 fit poorly in this sample (CFI = `r sprintf("%.3f", two.fit["cfi"])`, RMSEA = `r sprintf("%.3f", two.fit["rmsea"])`, `r tolower(rmsea.class)` fit against the dynamic cutoffs), and a three-factor structure that separates military and patriotism fit much better (CFI = `r sprintf("%.3f", secs.model.table$cfi[3])`, RMSEA = `r sprintf("%.3f", secs.model.table$rmsea[3])`). The social and economic factors correlated `r sprintf("%.2f", secs.factor.cor)`, which is high but leaves room for separate social and fiscal distance scores. Military and patriotism were at least as closely related to the economic factor (*r* = `r sprintf("%.2f", secs.three.cor["national", "fiscal"])`) as to the social factor (*r* = `r sprintf("%.2f", secs.three.cor["national", "social"])`), so they should probably not be counted as social items. Across women and men, the loadings could be constrained equal without a loss of fit, and the equivalence test supported this, so the items relate to the factors in the same way in both groups. The intercepts could not be constrained equal (ΔCFI = `r sprintf("%.3f", secs.invariance$delta_cfi[3])`). The score tests flagged the intercepts of `r paste(flagged.intercepts, collapse = ", ")`. For the distance scores, this means that women and men at the same level of conservatism give systematically different answers to those items, so a distance computed from them is partly a function of gender and not only of conservatism. Comparing the distance penalty between women and men should therefore be done with care, ideally after freeing the non-invariant intercepts. `r if (partial.ok) paste0("After freeing the ", paste(freed.intercepts, collapse = " and "), " intercept", if (length(freed.intercepts) > 1) "s" else "", ", a partial scalar model was acceptable, and in it women were ", ifelse(partial.means$est[partial.means$factor == "social"] < 0, "less", "more"), " socially conservative than men (", sprintf("%.2f", partial.means$est[partial.means$factor == "social"]), " SD) and ", ifelse(partial.means$est[partial.means$factor == "fiscal"] < 0, "less", "more"), " economically conservative (", sprintf("%.2f", partial.means$est[partial.means$factor == "fiscal"]), " SD).") else "Even a partial scalar model with two intercepts freed did not meet the change-in-CFI rule, so women's and men's latent means were not compared."` All of this rests on baseline models that fit poorly.
 
-**RQ2.** The five dating-interest items were highly reliable in every profile (alpha `r sprintf("%.2f", min(profile.reliability$alpha))` to `r sprintf("%.2f", max(profile.reliability$alpha))`), and within-person reliability (`r sprintf("%.2f", within.alpha)`) exceeded between-person reliability (`r sprintf("%.2f", between.alpha)`). A one-factor model did not fit well in any profile (configural RMSEA `r sprintf("%.3f", min(profile.summary$rmsea_config))` to `r sprintf("%.3f", max(profile.summary$rmsea_config))`), so the invariance results are provisional. Scalar invariance was rejected by the likelihood-ratio test in `r sum(profile.summary$scalar_p < .05)` of 8 profiles, and the intercept of the spending item was flagged in `r tally_n("Intercept", "spend", "Total")` of 8, in line with the idea that willingness to spend works differently for women and men. The pattern of the other flagged items differed by format (effort mostly in Grid profiles, interest mostly in Bio profiles). That is the kind of difference that could contribute to the Grid/Bio reversal in the distance penalty, but these results do not show that it does. They show that single items sit at different levels for women and men, not that this changes the gender-by-distance effect. [TO DO: whether non-invariance could explain the rating/choice difference depends on the refit decision in Section 3.6.]
+**RQ2.** The five dating-interest items were highly reliable in every profile (alpha `r sprintf("%.2f", min(profile.reliability$alpha))` to `r sprintf("%.2f", max(profile.reliability$alpha))`), and within-person reliability (`r sprintf("%.2f", within.alpha)`) exceeded between-person reliability (`r sprintf("%.2f", between.alpha)`). A one-factor model did not fit well in any profile (configural RMSEA `r sprintf("%.3f", min(profile.summary$rmsea_config))` to `r sprintf("%.3f", max(profile.summary$rmsea_config))`), so the invariance results are provisional. Scalar invariance was rejected by the likelihood-ratio test in `r sum(profile.summary$scalar_p < .05)` of 8 profiles, and the intercept of the spending item was flagged in `r tally_n("Intercept", "spend", "Total")` of 8, in line with the idea that willingness to spend works differently for women and men. The pattern of the other flagged items differed by format (effort mostly in Grid profiles, interest mostly in Bio profiles). That is the kind of difference that could contribute to the Grid/Bio reversal in the distance penalty, but these results do not show that it does. They show that single items sit at different levels for women and men, not that this changes the gender-by-distance effect. The forced choices are single responses with no measurement model, so this report cannot test whether they work differently for women and men. A difference between the rating and choice results is therefore consistent with, but not explained by, the non-invariance of the ratings.
 
-Several limitations apply. The data come from one sample, and this report's analysis sample (`r n.total` participants) is smaller than in the main analyses (880) because of the exclusion rules in Section 2.3. The baseline models fit poorly (two-factor SECS RMSEA = `r sprintf("%.3f", two.fit["rmsea"])`; one-factor dating-interest RMSEA `r sprintf("%.3f", min(profile.summary$rmsea_config))` to `r sprintf("%.3f", max(profile.summary$rmsea_config))`), so the invariance tests are tests of misspecified models. The SECS items were treated as continuous in the CFAs. The graded response model addresses this in part, but it required merging two response options of one item, and its DIF results depend on the choice of anchor items (`r paste(anchor.items, collapse = ", ")`). The military and patriotism factor has only two indicators, which limits what can be said about it. The score tests are univariate and unadjusted in the table (after Holm adjustment, `r sum(p.adjust(secs.score$p, method = "holm") < .05)` of `r nrow(secs.score)` remained flagged). Profile format is confounded with profile content and presentation, and because profile order was randomised within each set, the labels linking profiles to political types are provisional.
+Several limitations apply. The data come from one sample, and this report's analysis sample (`r n.total` participants) is smaller than in the main analyses (880) because of the exclusion rules in Section 2.3. The baseline models fit poorly (two-factor SECS RMSEA = `r sprintf("%.3f", two.fit["rmsea"])`; one-factor dating-interest RMSEA `r sprintf("%.3f", min(profile.summary$rmsea_config))` to `r sprintf("%.3f", max(profile.summary$rmsea_config))`), so the invariance tests are tests of misspecified models. The SECS items were treated as continuous in the confirmatory models, which is reasonable for 7-point items with mild non-normality but ignores their ordered categories. Invariance was tested only for the two-factor model and only across gender; because the SECS-12 was completed after the dating-duration instruction, invariance across the two conditions was not checked. The dating-interest models did not add residual covariances, although their poor fit suggests some item pairs need them. The military and patriotism factor has only two indicators, which limits what can be said about it. The score tests are univariate and unadjusted in the table (after Holm adjustment, `r sum(p.adjust(secs.score$p, method = "holm") < .05)` of `r nrow(secs.score)` remained flagged). Profile format is confounded with profile content, presentation and order, because the Grid set always came before the Bio set.
 
-For the second MATA study, these results suggest three things. First, use the three-factor structure, or add items so that military and national security have at least three indicators. Second, review the items that behaved differently for women and men (religion, abortion, guns and business) before using them to compute distances, or compute distances from latent scores in a model that frees their intercepts. Third, treat the spending item with caution, because it differed by gender in every profile, and consider whether five rating items are needed when they are this highly correlated. [CHECK: these are suggestions to keep, change or remove.]
+For the second MATA study, these results suggest three things. First, use the three-factor structure, or add items so that military and national security have at least three indicators. Second, review the items that behaved differently for women and men (`r paste(flagged.intercepts, collapse = ", ")`) before using them to compute distances, or compute distances from latent scores in a model that frees their intercepts. Third, treat the spending item with caution, because it differed by gender in every profile, and consider whether five rating items are needed when they are this highly correlated.
 
 # References
 
